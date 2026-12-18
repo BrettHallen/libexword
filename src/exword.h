@@ -113,7 +113,7 @@ typedef struct {
 	 */
 	uint8_t  flags;
 	/** Entry name */
-	uint8_t  *name;
+	char     *name;
 } exword_dirent_t;
 #pragma pack()
 
@@ -224,7 +224,7 @@ int exword_remove_file(exword_t *self, char* filename, int convert_to_unicode);
 int exword_get_model(exword_t *self, exword_model_t * model);
 int exword_get_capacity(exword_t *self, exword_capacity_t *cap);
 int exword_sd_format(exword_t *self);
-int exword_setpath(exword_t *self, uint8_t *path, uint8_t mkdir);
+int exword_setpath(exword_t *self, const char *path, uint8_t mkdir);
 int exword_list(exword_t *self, exword_dirent_t **entries, uint16_t *count);
 int exword_userid(exword_t *self, exword_userid_t id);
 int exword_cryptkey(exword_t *self, exword_cryptkey_t *key);

@@ -59,7 +59,7 @@ struct command {
 
 void quit(struct state *s);
 void help(struct state *s);
-void connect(struct state *s);
+void cmd_connect(struct state *s);
 void disconnect(struct state *s);
 void set(struct state *s);
 void model(struct state *s);
@@ -67,13 +67,13 @@ void capacity(struct state *s);
 void format(struct state *s);
 void list(struct state *s);
 void delete(struct state *s);
-void send(struct state *s);
+void cmd_send(struct state *s);
 void get(struct state *s);
 void setpath(struct state *s);
 void dict(struct state *s);
 
 struct command commands[] = {
-{"connect", connect, "connect [mode] [region]\t- connect to attached dictionary\n",
+{"connect", cmd_connect, "connect [mode] [region]\t- connect to attached dictionary\n",
 	"Connects to device.\n\n"
 	"Region specifies the region of the device (default:ja).\n"
 	"Mode can be one of the following values:\n"
@@ -94,7 +94,7 @@ struct command commands[] = {
 	"Files or directories beginning with * were returned as unicode.\n"},
 {"delete", delete, "delete <filename>\t- delete a file\n",
 	"Deletes a file from dicionary.\n"},
-{"send", send, "send <filename>\t\t- upload a file\n",
+{"send", cmd_send, "send <filename>\t\t- upload a file\n",
 	"Uploads a file to dicionary.\n"},
 {"get", get, "get <filename>\t\t- download a file\n",
 	"Downloads a file from dicionary.\n"},
@@ -192,7 +192,7 @@ void fill_arg_list(struct list_head *head, char * str)
 int _setpath(struct state *s, char* device, char *pathname, int mkdir)
 {
 	char *path, *p;
-	int rsp, i = 0, j;
+	int rsp;
 	path = xmalloc(strlen(device) + strlen(pathname) + 2);
 	strcpy(path, device);
 	strcat(path, "\\");
@@ -251,7 +251,7 @@ void help(struct state *s)
 	}
 }
 
-void connect(struct state *s)
+void cmd_connect(struct state *s)
 {
 	int  options = OPEN_LIBRARY | LOCALE_JA;
 	char *mode;
@@ -393,7 +393,7 @@ void format(struct state *s)
 	printf("%s\n", exword_response_to_string(rsp));
 }
 
-void send(struct state *s)
+void cmd_send(struct state *s)
 {
 	int rsp, len;
 	char *buffer;
@@ -496,6 +496,7 @@ int dict_remove(exword_t *device, char *root, char *id);
 int dict_decrypt(exword_t *device, char *root, char *id);
 int dict_install(exword_t *device, char *root, char *id);
 int dict_auth(exword_t *device, char *user, char *auth);
+int dict_reset(exword_t *device, char *user);
 
 void dict(struct state *s)
 {
@@ -553,6 +554,7 @@ void dict(struct state *s)
 						printf("Authkey wrong length. Must be 20 bytes.\n");
 					} else {
 						for (i = 0; i < 40; i += 2) {
+							val = 0;
 							if (authkey[i] >= 97)
 								val = (authkey[i] - 87) << 4;
 							else if (authkey[i] >= 65)

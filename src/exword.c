@@ -215,7 +215,7 @@ char * utf16_to_locale(char **dst, int *dstsz, const char *src, int srcsz)
 	return *dst;
 }
 
-static int is_cmd(char *data, int length)
+static int is_cmd(const void *data, int length)
 {
 	if (length == 10) {
 		if (memcmp(data, Cap, 10) == 0)
@@ -253,7 +253,7 @@ static int is_cmd(char *data, int length)
 static void exword_handle_callbacks(obex_t *self, obex_object_t *object, void *userdata)
 {
 	exword_t *exword = (exword_t*)userdata;
-	char *tx_buffer = self->tx_msg->data;
+	char *tx_buffer = (char *)self->tx_msg->data;
 	int len;
 	struct list_head *pos;
 	struct obex_header_element *h;
@@ -265,7 +265,7 @@ static void exword_handle_callbacks(obex_t *self, obex_object_t *object, void *u
 		if (hdr->hi == OBEX_HDR_NAME &&
 		    !is_cmd(hdr->hv, ntohs(hdr->hl) - 3)) {
 			free(exword->cb_filename);
-			utf16_to_locale(&exword->cb_filename, &len, hdr->hv, ntohs(hdr->hl) - 3);
+			utf16_to_locale(&exword->cb_filename, &len, (const char *)hdr->hv, ntohs(hdr->hl) - 3);
 			exword->cb_filelength = ntohl(*((uint32_t*)(tx_buffer + ntohs(hdr->hl) + 5)));
 			exword->cb_transferred = 0;
 			hdr = (struct obex_unicode_hdr *)(tx_buffer + ntohs(hdr->hl) + 9);
@@ -282,7 +282,7 @@ static void exword_handle_callbacks(obex_t *self, obex_object_t *object, void *u
 		if ((tx_buffer[2] != 0 || tx_buffer[3] != 3) && hdr->hi == OBEX_HDR_NAME) {
 			if (!is_cmd(hdr->hv, ntohs(hdr->hl) - 3)) {
 				free(exword->cb_filename);
-				utf16_to_locale(&exword->cb_filename, &len, hdr->hv, ntohs(hdr->hl) - 3);
+				utf16_to_locale(&exword->cb_filename, &len, (const char *)hdr->hv, ntohs(hdr->hl) - 3);
 			} else {
 				free(exword->cb_filename);
 				exword->cb_filename = NULL;
@@ -365,8 +365,8 @@ exword_t * exword_open2(uint16_t options)
 				if (libusb_open(device, &dev) >= 0) {
 					self->vid = desc.idVendor;
 					self->pid = desc.idProduct;
-					libusb_get_string_descriptor_ascii(dev, desc.iManufacturer, self->manufacturer, 20);
-					libusb_get_string_descriptor_ascii(dev, desc.iProduct, self->product, 20);
+					libusb_get_string_descriptor_ascii(dev, desc.iManufacturer, (unsigned char *)self->manufacturer, 20);
+					libusb_get_string_descriptor_ascii(dev, desc.iProduct, (unsigned char *)self->product, 20);
 					libusb_close(dev);
 					break;
 				}
@@ -472,11 +472,11 @@ int exword_send_file(exword_t *self, char* filename, char *buffer, int len)
 		free(unicode);
 		return -1;
 	}
-	hv.bs = unicode;
+	hv.bs = (const uint8_t *)unicode;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_NAME, hv, length, 0);
 	hv.bq4 = len;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_LENGTH, hv, 0, 0);
-	hv.bs = buffer;
+	hv.bs = (const uint8_t *)buffer;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_BODY, hv, len, 0);
 	rsp = obex_request(self->obex_ctx, obj);
 	obex_object_delete(self->obex_ctx, obj);
@@ -511,7 +511,7 @@ int exword_get_file(exword_t *self, char* filename, char **buffer, int *len)
 		free(unicode);
 		return -1;
 	}
-	hv.bs = unicode;
+	hv.bs = (const uint8_t *)unicode;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_NAME, hv, length, 0);
 	rsp = obex_request(self->obex_ctx, obj);
 	if ((rsp & ~OBEX_FINAL) == OBEX_RSP_SUCCESS) {
@@ -556,11 +556,11 @@ int exword_remove_file(exword_t *self, char* filename, int convert_to_unicode)
 		free(unicode);
 		return -1;
 	}
-	hv.bs = Remove;
+	hv.bs = (const uint8_t *)Remove;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_NAME, hv, 16, 0);
 	hv.bq4 = length;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_LENGTH, hv, 0, 0);
-	hv.bs = convert_to_unicode ? unicode : filename;
+	hv.bs = (const uint8_t *)(convert_to_unicode ? unicode : filename);
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_BODY, hv, length, 0);
 	rsp = obex_request(self->obex_ctx, obj);
 	obex_object_delete(self->obex_ctx, obj);
@@ -576,17 +576,17 @@ int exword_remove_file(exword_t *self, char* filename, int convert_to_unicode)
  */
 int exword_sd_format(exword_t *self)
 {
-	int rsp, len;
+	int rsp;
 	obex_headerdata_t hv;
 	obex_object_t *obj = obex_object_new(self->obex_ctx, OBEX_CMD_PUT);
 	if (obj == NULL) {
 		return -1;
 	}
-	hv.bs = SdFormat;
+	hv.bs = (const uint8_t *)SdFormat;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_NAME, hv, 20, 0);
 	hv.bq4 = 1;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_LENGTH, hv, 0, 0);
-	hv.bs = "";
+	hv.bs = (const uint8_t *)"";
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_BODY, hv, 1, 0);
 	rsp = obex_request(self->obex_ctx, obj);
 	obex_object_delete(self->obex_ctx, obj);
@@ -603,7 +603,7 @@ int exword_sd_format(exword_t *self)
  * @param mkdir if true create path if non existant
  * @return response code
  */
-int exword_setpath(exword_t *self, uint8_t *path, uint8_t mkdir)
+int exword_setpath(exword_t *self, const char *path, uint8_t mkdir)
 {
 	int len, rsp;
 	uint8_t non_hdr[2] = {(mkdir ? 0 : 2), 0x00};
@@ -619,9 +619,9 @@ int exword_setpath(exword_t *self, uint8_t *path, uint8_t mkdir)
 	}
 	if (strlen(path) == 0) {
 		len = 0;
-		hv.bs = path;
+		hv.bs = (const uint8_t *)path;
 	} else {
-		hv.bs = unicode;
+		hv.bs = (const uint8_t *)unicode;
 	}
 	obex_object_set_nonhdr_data(obj, non_hdr, 2);
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_NAME, hv, len, 0);
@@ -648,7 +648,7 @@ int exword_get_model(exword_t *self, exword_model_t * model)
 	obex_object_t *obj = obex_object_new(self->obex_ctx, OBEX_CMD_GET);
 	if (obj == NULL)
 		return -1;
-	hv.bs = Model;
+	hv.bs = (const uint8_t *)Model;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_NAME, hv, 14, 0);
 	rsp = obex_request(self->obex_ctx, obj);
 	if ((rsp & ~OBEX_FINAL) == OBEX_RSP_SUCCESS) {
@@ -671,7 +671,7 @@ int exword_get_model(exword_t *self, exword_model_t * model)
 					} else if (memcmp(ptr, "C", 1) == 0) {
 						model->capabilities |= CAP_C;
 					}
-					ptr += strlen(ptr) + 1;
+					ptr += strlen((const char *)ptr) + 1;
 				}
 				break;
 			}
@@ -698,7 +698,7 @@ int exword_get_capacity(exword_t *self, exword_capacity_t *cap)
 	obex_object_t *obj = obex_object_new(self->obex_ctx, OBEX_CMD_GET);
 	if (obj == NULL)
 		return -1;
-	hv.bs = Cap;
+	hv.bs = (const uint8_t *)Cap;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_NAME, hv, 10, 0);
 	rsp = obex_request(self->obex_ctx, obj);
 	if ((rsp & ~OBEX_FINAL) == OBEX_RSP_SUCCESS) {
@@ -736,7 +736,7 @@ int exword_list(exword_t *self, exword_dirent_t **entries, uint16_t *count)
 	obex_object_t *obj = obex_object_new(self->obex_ctx, OBEX_CMD_GET);
 	if (obj == NULL)
 		return -1;
-	hv.bs = List;
+	hv.bs = (const uint8_t *)List;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_NAME, hv, 12, 0);
 	rsp = obex_request(self->obex_ctx, obj);
 	if ((rsp & ~OBEX_FINAL) == OBEX_RSP_SUCCESS) {
@@ -790,11 +790,11 @@ int exword_userid(exword_t *self, exword_userid_t id)
 	obex_object_t *obj = obex_object_new(self->obex_ctx, OBEX_CMD_PUT);
 	if (obj == NULL)
 		return -1;
-	hv.bs = UserId;
+	hv.bs = (const uint8_t *)UserId;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_NAME, hv, 16, 0);
 	hv.bq4 = 17;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_LENGTH, hv, 0, 0);
-	hv.bs = id.name;
+	hv.bs = (const uint8_t *)id.name;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_BODY, hv, 17, 0);
 	rsp = obex_request(self->obex_ctx, obj);
 	obex_object_delete(self->obex_ctx, obj);
@@ -818,9 +818,9 @@ int exword_cryptkey(exword_t *self, exword_cryptkey_t *key)
 	obex_object_t *obj = obex_object_new(self->obex_ctx, OBEX_CMD_GET);
 	if (obj == NULL)
 		return -1;
-	hv.bs = CryptKey;
+	hv.bs = (const uint8_t *)CryptKey;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_NAME, hv, 20, 0);
-	hv.bs = key->blk1;
+	hv.bs = (const uint8_t *)key->blk1;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_CRYPTKEY, hv, 28, 0);
 	rsp = obex_request(self->obex_ctx, obj);
 	if ((rsp & ~OBEX_FINAL) == OBEX_RSP_SUCCESS) {
@@ -859,11 +859,11 @@ int exword_cname(exword_t *self, char *name, char* dir)
 		return -1;
 	memcpy(buffer, dir, dir_length);
 	memcpy(buffer + dir_length, name, name_length);
-	hv.bs = CName;
+	hv.bs = (const uint8_t *)CName;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_NAME, hv, 14, 0);
 	hv.bq4 = dir_length + name_length;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_LENGTH, hv, 0, 0);
-	hv.bs = buffer;
+	hv.bs = (const uint8_t *)buffer;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_BODY, hv, dir_length + name_length, 0);
 	rsp = obex_request(self->obex_ctx, obj);
 	obex_object_delete(self->obex_ctx, obj);
@@ -884,11 +884,11 @@ int exword_unlock(exword_t *self)
 	obex_object_t *obj = obex_object_new(self->obex_ctx, OBEX_CMD_PUT);
 	if (obj == NULL)
 		return -1;
-	hv.bs = Unlock;
+	hv.bs = (const uint8_t *)Unlock;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_NAME, hv, 16, 0);
 	hv.bq4 = 1;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_LENGTH, hv, 0, 0);
-	hv.bs = "";
+	hv.bs = (const uint8_t *)"";
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_BODY, hv, 1, 0);
 	rsp = obex_request(self->obex_ctx, obj);
 	obex_object_delete(self->obex_ctx, obj);
@@ -908,11 +908,11 @@ int exword_lock(exword_t *self)
 	obex_object_t *obj = obex_object_new(self->obex_ctx, OBEX_CMD_PUT);
 	if (obj == NULL)
 		return -1;
-	hv.bs = Lock;
+	hv.bs = (const uint8_t *)Lock;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_NAME, hv, 12, 0);
 	hv.bq4 = 1;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_LENGTH, hv, 0, 0);
-	hv.bs = "";
+	hv.bs = (const uint8_t *)"";
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_BODY, hv, 1, 0);
 	rsp = obex_request(self->obex_ctx, obj);
 	obex_object_delete(self->obex_ctx, obj);
@@ -933,11 +933,11 @@ int exword_authchallenge(exword_t *self, exword_authchallenge_t challenge)
 	obex_object_t *obj = obex_object_new(self->obex_ctx, OBEX_CMD_PUT);
 	if (obj == NULL)
 		return -1;
-	hv.bs = AuthChallenge;
+	hv.bs = (const uint8_t *)AuthChallenge;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_NAME, hv, 30, 0);
 	hv.bq4 = 20;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_LENGTH, hv, 0, 0);
-	hv.bs = challenge.challenge;
+	hv.bs = (const uint8_t *)challenge.challenge;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_BODY, hv, 20, 0);
 	rsp = obex_request(self->obex_ctx, obj);
 	obex_object_delete(self->obex_ctx, obj);
@@ -961,9 +961,9 @@ int exword_authinfo(exword_t *self, exword_authinfo_t *info)
 	obex_object_t *obj = obex_object_new(self->obex_ctx, OBEX_CMD_GET);
 	if (obj == NULL)
 		return -1;
-	hv.bs = AuthInfo;
+	hv.bs = (const uint8_t *)AuthInfo;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_NAME, hv, 20, 0);
-	hv.bs = info->blk1;
+	hv.bs = (const uint8_t *)info->blk1;
 	obex_object_addheader(self->obex_ctx, obj, OBEX_HDR_AUTHINFO, hv, 40, 0);
 	rsp = obex_request(self->obex_ctx, obj);
 	if ((rsp & ~OBEX_FINAL) == OBEX_RSP_SUCCESS) {

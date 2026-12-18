@@ -219,7 +219,6 @@ char * _get_name(char *id)
 	char *name = NULL;
 	char *filename;
 	char *buffer, *start, *end;
-	struct stat buf;
 	filename = mkpath(id, "diction.htm");
 	if (read_file(filename, &buffer, &length) != 0x20) {
 		free(filename);
@@ -305,7 +304,7 @@ int _load_user_key(char *name, char *key)
 
 int dict_decrypt(exword_t *device, char *root, char *id)
 {
-	int i, rsp;
+	int i;
 	char *ext;
 	char key[16];
 	char path[30];
@@ -366,7 +365,7 @@ int dict_auth(exword_t *device, char *user, char *auth)
 	}
 	memcpy(ai.blk1, "FFFFFFFFFFFFFFFF", 16);
 	strncpy(u.name, user, 16);
-	strncpy(ai.blk2, user, 24);
+	strncpy((char *)ai.blk2, user, 24);
 	exword_setpath(device, "\\_INTERNAL_00", 0);
 	rsp = exword_authchallenge(device, c);
 	if (rsp != 0x20)
@@ -395,7 +394,7 @@ int dict_reset(exword_t *device, char *user)
 	memset(&info, 0, sizeof(exword_authinfo_t));
 	memset(&u, 0, sizeof(exword_userid_t));
 	memcpy(info.blk1, "FFFFFFFFFFFFFFFF", 16);
-	strncpy(info.blk2, user, 24);
+	strncpy((char *)info.blk2, user, 24);
 	strncpy(u.name, user, 16);
 	exword_setpath(device, "\\_INTERNAL_00", 0);
 	exword_authinfo(device, &info);

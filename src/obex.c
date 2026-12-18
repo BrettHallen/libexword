@@ -35,7 +35,7 @@ static int obex_bulk_read(obex_t *self, buf_t *msg)
 		return msg->data_size;
 	do {
 		buffer = buf_reserve_end(msg, self->mtu_rx);
-		retval = libusb_bulk_transfer(self->usb_dev, self->read_endpoint_address, buffer, self->mtu_rx, &actual_length, 1245);
+		retval = libusb_bulk_transfer(self->usb_dev, self->read_endpoint_address, (unsigned char *)buffer, self->mtu_rx, &actual_length, 1245);
 		buf_remove_end(msg, self->mtu_rx - actual_length);
 		expected_length = ntohs(*((uint16_t*)(msg->data + 1)));
 	} while ((expected_length != msg->data_size && retval == 0) ||
@@ -60,7 +60,7 @@ static int obex_verify_seq(obex_t *self, uint8_t seq) {
 	char * buffer;
 	buffer = buf_reserve_end(self->rx_msg, self->mtu_rx);
 	do {
-		retval = libusb_bulk_transfer(self->usb_dev, self->read_endpoint_address, buffer, self->mtu_rx, &actual_length, 1245);
+		retval = libusb_bulk_transfer(self->usb_dev, self->read_endpoint_address, (unsigned char *)buffer, self->mtu_rx, &actual_length, 1245);
 		if (retval < 0)
 			break;
 		count++;
@@ -197,7 +197,7 @@ static int obex_object_receive_body(obex_object_t *object, buf_t *msg, uint8_t h
 	DEBUG(object->context, 4, "This is a body-header. Len=%d\n", len);
 
 	if (len > msg->data_size) {
-		DEBUG(object->context, 1, "Header %d to big. HSize=%d Buffer=%d\n",
+		DEBUG(object->context, 1, "Header %d to big. HSize=%d Buffer=%zu\n",
 				hi, len, msg->data_size);
 		return -1;
 	}
@@ -256,7 +256,6 @@ static int obex_object_send(obex_t *self, obex_object_t *object)
 	uint16_t tx_left;
 	int addmore = 1;
 	int real_opcode;
-	char check[1];
 
 	tx_left = self->mtu_tx - sizeof(struct obex_common_hdr);
 	/* Reuse transmit buffer */
@@ -264,7 +263,7 @@ static int obex_object_send(obex_t *self, obex_object_t *object)
 
 	/* Add nonheader-data first if any (SETPATH, CONNECT)*/
 	if (object->tx_nonhdr_data) {
-		DEBUG(self, 4, "Adding %d bytes of non-headerdata\n", object->tx_nonhdr_data->data_size);
+		DEBUG(self, 4, "Adding %zu bytes of non-headerdata\n", object->tx_nonhdr_data->data_size);
 		buf_insert_end(txmsg, object->tx_nonhdr_data->data, object->tx_nonhdr_data->data_size);
 
 		buf_free(object->tx_nonhdr_data);
@@ -329,7 +328,7 @@ static int obex_object_send(obex_t *self, obex_object_t *object)
 	hdr->len = htons((uint16_t)txmsg->data_size - 1);
 
 	DUMPBUFFER(self, "Tx", txmsg);
-	DEBUG(self, 1, "len = %d bytes\n", txmsg->data_size);
+	DEBUG(self, 1, "len = %zu bytes\n", txmsg->data_size);
 
 	actual = obex_bulk_write(self, txmsg);
 	if (actual < 0) {
@@ -366,7 +365,7 @@ int obex_object_receive(obex_t *self, obex_object_t *object)
 
 	hdr = (struct obex_rsp_hdr *) msg->data;
 	/* New data has been inserted at the end of message */
-	DEBUG(self, 4, "Got %d bytes msg len=%d\n", ret, msg->data_size);
+	DEBUG(self, 4, "Got %d bytes msg len=%zu\n", ret, msg->data_size);
 
 	/*
 	 * Make sure that the buffer we have, actually has the specified
@@ -376,7 +375,7 @@ int obex_object_receive(obex_t *self, obex_object_t *object)
 	length = ntohs(hdr->len);
 	/* Make sure we have a whole packet. Should not happen due to reading the entire MTU in*/
 	if (length > msg->data_size) {
-		DEBUG(self, 3, "Need more data, size=%d, len=%d!\n", length, msg->data_size);
+		DEBUG(self, 3, "Need more data, size=%d, len=%zu!\n", length, msg->data_size);
 		return msg->data_size;
 	}
 	DUMPBUFFER(self, "Rx", msg);
@@ -418,7 +417,7 @@ int obex_object_receive(obex_t *self, obex_object_t *object)
 		if (!object->rx_nonhdr_data)
 			return -1;
 		buf_insert_end(object->rx_nonhdr_data, msg->data, object->headeroffset);
-		DEBUG(self, 4, "Command has %d bytes non-headerdata\n", object->rx_nonhdr_data->data_size);
+		DEBUG(self, 4, "Command has %zu bytes non-headerdata\n", object->rx_nonhdr_data->data_size);
 		buf_remove_begin(msg, object->headeroffset);
 		object->headeroffset = 0;
 	}
@@ -464,7 +463,7 @@ int obex_object_receive(obex_t *self, obex_object_t *object)
 
 		/* Make sure that the msg is big enough for header */
 		if (len > msg->data_size) {
-			DEBUG(self, 1, "Header %d to big. HSize=%d Buffer=%d\n",
+			DEBUG(self, 1, "Header %d to big. HSize=%d Buffer=%zu\n",
 					hi, len, msg->data_size);
 			source = NULL;
 			err = -1;
@@ -523,7 +522,6 @@ int obex_object_receive(obex_t *self, obex_object_t *object)
 obex_t * obex_init(uint16_t vid, uint16_t pid)
 {
 	obex_t *self;
-	int size;
 	self = malloc(sizeof(obex_t));
 	if (self == NULL)
 		return NULL;

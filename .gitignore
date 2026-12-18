@@ -1,0 +1,32 @@
+# autotools / libtool generated files
+Makefile
+Makefile.in
+aclocal.m4
+autom4te.cache/
+ar-lib
+compile
+config.guess
+config.h
+config.h.in~
+config.log
+config.status
+config.sub
+configure
+configure~
+depcomp
+install-sh
+libtool
+ltmain.sh
+missing
+INSTALL
+COPYING
+libexword.pc
+stamp-h1
+# build outputs
+.deps/
+.libs/
+*.o
+*.lo
+*.la
+src/exword
+docs/html/

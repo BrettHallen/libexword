@@ -25,13 +25,12 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <unistd.h>
 
 #if defined(__MINGW32__)
 # include <shlwapi.h>
 # include <shlobj.h>
 # define PATH_SEP "\\"
-#elif defined(__APPLE__) && defined(__MACH__)
-# include <Carbon/Carbon.h>
 # define PATH_SEP "/"
 #else
 # define PATH_SEP "/"
@@ -65,19 +64,13 @@ const char * get_data_dir()
 		return NULL;
 	}
 #elif defined(__APPLE__) && defined(__MACH__)
-	int length;
-	FSRef foundRef;
-	OSStatus validPath;
-	OSErr err = FSFindFolder(kUserDomain, kApplicationSupportFolderType, kCreateFolder, &foundRef);
-	if (err != noErr)
+	/* ~/Library/Application Support/exword (replaces deprecated FSFindFolder) */
+	const char *home = getenv("HOME");
+	if (home == NULL)
 		return NULL;
-	validPath = FSRefMakePath(&foundRef, data_dir, PATH_MAX);
-        if (validPath != noErr)
+	if (strlen(home) + strlen("/Library/Application Support/exword") >= PATH_MAX)
 		return NULL;
-	length = strlen(data_dir) + strlen("/exword");
-	if (length >= PATH_MAX)
-		return NULL;
-	strcat(data_dir, "/exword");
+	snprintf(data_dir, PATH_MAX, "%s/Library/Application Support/exword", home);
 #else
 	int length = 0;
 	const char * xdg_data_home;
@@ -143,7 +136,6 @@ int read_file(const char* filename, char **buffer, int *len)
 int write_file(const char* filename, char *buffer, int len)
 {
 	int fd, ret;
-	struct stat buf;
 	fd = open(filename, O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, S_IRUSR | S_IWUSR);
 	if (fd < 0)
 		return 0x43;
