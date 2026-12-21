@@ -24,6 +24,7 @@
  *
  */
 #include "obex.h"
+#include <unistd.h>
 
 static int obex_bulk_read(obex_t *self, buf_t *msg)
 {
@@ -383,7 +384,13 @@ int obex_object_receive(obex_t *self, obex_object_t *object)
 	if (object->opcode == OBEX_CMD_CONNECT) {
 		DEBUG(self, 2, "We expect a connect-rsp\n");
 		if (hdr->rsp == (OBEX_RSP_SUCCESS | OBEX_FINAL)) {
-			if (msg->data_size >= 9) {
+			/*
+			 * DATAPLUS 3+ reply with the EX-word connect header (10 bytes).
+			 * DATAPLUS 2 (e.g. XD-LP4700) replies with a plain 7-byte OBEX
+			 * connect response (A0 00 07 <ver> <flags> <mtu>), so accept that
+			 * too and respect its smaller MTU (0x0800).
+			 */
+			if (msg->data_size >= 7) {
 				conn_hdr = (struct obex_connect_hdr *) ((msg->data) + 3);
 				version = conn_hdr->version;
 				mtu     = ntohs(conn_hdr->mtu);
@@ -393,6 +400,8 @@ int obex_object_receive(obex_t *self, obex_object_t *object)
 				/* Limit to some reasonable value (usually OBEX_DEFAULT_MTU) */
 				self->mtu_rx = OBEX_DEFAULT_MTU;
 				self->mtu_tx = 0x4006;
+				if (msg->data_size < 9 && mtu >= 255 && mtu < self->mtu_tx)
+					self->mtu_tx = mtu;
 
 				DEBUG(self, 1, "requested MTU=%02x, used MTU=%02x\n", mtu, self->mtu_tx);
 			} else {
@@ -536,6 +545,21 @@ obex_t * obex_init(uint16_t vid, uint16_t pid)
 
 	if (obex_claim_interface(self) < 0)
 		goto out_err;
+
+	/*
+	 * Casio's Windows driver (CESG502.sys) sends this vendor request to the
+	 * interface right after configuring the device, and ignores the result.
+	 * DATAPLUS 2 units (e.g. XD-LP4700) don't answer OBEX until they get it;
+	 * later models connect without it (check it is harmless on them).
+	 * bmRequestType 0x41 (OUT, vendor,
+	 * interface), bRequest 0x01, no data.
+	 */
+	libusb_control_transfer(self->usb_dev, 0x41, 0x01, 0, 0, NULL, 0, 1000);
+	/* Give the DP2 time to act on it (Windows has a gap here before an app
+	 * opens the device), and clear any stale halt state on the bulk pipes. */
+	usleep(1500 * 1000);
+	libusb_clear_halt(self->usb_dev, self->read_endpoint_address);
+	libusb_clear_halt(self->usb_dev, self->write_endpoint_address);
 
 	self->seq_num = 0;
 	self->debug = 0;
