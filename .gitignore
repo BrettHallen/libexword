@@ -30,3 +30,4 @@ stamp-h1
 *.la
 src/exword
 docs/html/
+.DS_Store
