@@ -26,9 +26,11 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include <fcntl.h>
+#include <stdint.h>
 
 #include "exword.h"
 #include "util.h"
+#include "xorkey.h"
 
 typedef struct {
 	char id[32];
@@ -64,13 +66,13 @@ void _crypt(char *data, int size, char *key)
 	leftover = size % 16;
 	ptr = data;
 	for (i = 0; i < blks; i++) {
-		*((long *)ptr) = *((long *)ptr) ^ ((long *)key)[0];
+		*((int32_t *)ptr) = *((int32_t *)ptr) ^ ((int32_t *)key)[0];
 		ptr += 4;
-		*((long *)ptr) = *((long *)ptr) ^ ((long *)key)[1];
+		*((int32_t *)ptr) = *((int32_t *)ptr) ^ ((int32_t *)key)[1];
 		ptr += 4;
-		*((long *)ptr) = *((long *)ptr) ^ ((long *)key)[2];
+		*((int32_t *)ptr) = *((int32_t *)ptr) ^ ((int32_t *)key)[2];
 		ptr += 4;
-		*((long *)ptr) = *((long *)ptr) ^ ((long *)key)[3];
+		*((int32_t *)ptr) = *((int32_t *)ptr) ^ ((int32_t *)key)[3];
 		ptr += 4;
 	}
 	for (i = 0; i < leftover; i++) {
@@ -136,6 +138,9 @@ int _crack_key(exword_t *device, char *root, char *id, char *key)
 	return 1;
 }
 
+/* XOR key for uploads: derived from the device's CryptKey reply in dict_install */
+static char upload_key[16];
+
 int _upload_file(exword_t *device, char *id, char* name)
 {
 	int length, rsp;
@@ -154,7 +159,7 @@ int _upload_file(exword_t *device, char *id, char* name)
 			    strcmp(ext, ".TXT") == 0 ||
 			    strcmp(ext, ".BMP") == 0 ||
 			    strcmp(ext, ".HTM") == 0)) {
-		_crypt(buffer, length, key2);
+		_crypt(buffer, length, upload_key);
 	}
 	rsp = exword_send_file(device, name, buffer, length);
 	free(filename);
@@ -498,6 +503,17 @@ int dict_install(exword_t *device, char *root, char *id)
 	rsp |= exword_cname(device, name, id);
 	rsp |= exword_cryptkey(device, &ck);
 	free(name);
+	/* As in libexword 2.0-dev: the transfer XOR key is derived from the 12-byte
+	 * CryptKey the device returns + the last 4 bytes of blk2, not a fixed table. */
+	memcpy(upload_key, key2, 16);
+	if (rsp == 0x20) {
+		char fullkey[16];
+		memcpy(fullkey, ck.key, 12);
+		memcpy(fullkey + 12, ck.blk2 + 8, 4);
+		get_xor_key(fullkey, 16, upload_key);
+		if (memcmp(upload_key, key2, 16) != 0)
+			printf("Note: device XOR key differs from the built-in default; using the device's.\n");
+	}
 	if (rsp == 0x20) {
 		strcpy(path, root);
 		strcat(path, id);
